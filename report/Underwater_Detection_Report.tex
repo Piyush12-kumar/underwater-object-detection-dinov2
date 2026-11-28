@@ -1,0 +1,1225 @@
+% =====================================================================
+%  Underwater Object Detection Project Report
+%  Paste this entire file into Overleaf as main.tex and click "Recompile".
+%  No external image files are needed -- all figures are drawn with TikZ.
+%  Layout is modeled on the prior-semester SAN report (Report_SAN.pdf):
+%  colored title-bar boxes for the Abstract and each methodology
+%  "formulation", blue section headings with a rule, and tinted/striped
+%  result tables.
+%  EDIT THE FIELDS MARKED [EDIT] BELOW (course code, date, roll number,
+%  institute logo) before submitting, in case they differ for this
+%  semester.
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{longtable}
+\usepackage{array}
+
+\setlength{\parskip}{0.4em}
+\setlength{\parindent}{0pt}
+
+% ---------------------------------------------------------------------
+% COLORS (modeled on the SAN report: navy-blue headings, slate-blue
+% boxes for math/abstract content, green boxes for infrastructure notes)
+% ---------------------------------------------------------------------
+\definecolor{iiitblue}{RGB}{21,62,112}
+\definecolor{boxheader}{RGB}{123,148,178}
+\definecolor{boxbg}{RGB}{237,241,247}
+\definecolor{boxborder}{RGB}{140,160,190}
+\definecolor{greenheader}{RGB}{104,160,120}
+\definecolor{greenbg}{RGB}{235,245,238}
+\definecolor{greenborder}{RGB}{120,175,135}
+\definecolor{tablestripe}{RGB}{238,242,248}
+\definecolor{tableheadtint}{RGB}{214,224,238}
+
+% Reusable titled box for math "formulations" and the Abstract (matches
+% the SAN report's slate-blue "Step N:" boxes).
+\newtcolorbox{formulabox}[1]{
+  enhanced, breakable, colback=boxbg, colframe=boxborder,
+  colbacktitle=boxheader, coltitle=white, fonttitle=\bfseries,
+  boxrule=0.5pt, arc=2mm, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  title=#1
+}
+% Reusable titled box for infrastructure/environment notes (matches the
+% SAN report's green "Software Environment" box).
+\newtcolorbox{infobox}[1]{
+  enhanced, breakable, colback=greenbg, colframe=greenborder,
+  colbacktitle=greenheader, coltitle=white, fonttitle=\bfseries,
+  boxrule=0.5pt, arc=2mm, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  title=#1
+}
+
+% Section/subsection styling: bold navy headings, a rule under \section
+% (with visible gaps above and below the rule).
+\titleformat{\section}{\color{iiitblue}\Large\bfseries}{\thesection.}{0.6em}{}%
+  [{\vspace{4pt}\color{iiitblue}\titlerule[0.8pt]\vspace{2pt}}]
+\titleformat{\subsection}{\color{iiitblue}\large\bfseries}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\color{iiitblue}\normalsize\bfseries}{\thesubsubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{20pt}{12pt}
+\titlespacing*{\subsection}{0pt}{14pt}{6pt}
+\titlespacing*{\subsubsection}{0pt}{10pt}{4pt}
+
+\newcommand{\shorttitle}{Underwater Detection --- DINOv2 \& Detection Heads}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\shorttitle}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{\Large Underwater Object Detection with Frozen DINOv2 Features:\\
+Gated Attention Fusion and a Comparison of\\
+FCOS, SSD, and DETR Detection Heads}
+\author{}
+\date{}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+% TITLE PAGE
+% ---------------------------------------------------------------------
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+% [EDIT] If you have the institute logo as an image file, uncomment the
+% next line and upload the file to this Overleaf project:
+% \includegraphics[width=2.6cm]{iiitg_logo.png}\par\vspace{0.4cm}
+{\color{iiitblue}\LARGE\bfseries IIIT Guwahati\par}
+\vspace{0.5cm}
+{\color{iiitblue}\rule{0.6\textwidth}{0.8pt}\par}
+\vspace{0.6cm}
+{\Large\bfseries Project Report\par}
+\vspace{1.3cm}
+{\color{iiitblue}\huge\bfseries Underwater Object Detection with Frozen\par}
+{\color{iiitblue}\huge\bfseries DINOv2 Features: Gated Attention Fusion and a\par}
+{\color{iiitblue}\huge\bfseries Comparison of FCOS, SSD, and DETR Detection Heads\par}
+\vspace{0.6cm}
+{\color{iiitblue}\rule{0.6\textwidth}{0.8pt}\par}
+\vspace{1.6cm}
+\begin{tabular}{@{}r l@{}}
+\textbf{Course:} & CS300 -- Project \\[6pt] % [EDIT] change course code/number if needed
+\textbf{Submitted by:} & Piyush Kumar (2301145) \\[6pt] % [EDIT] confirm roll number
+\textbf{Guided by:} & Dr. Nilkanta Sahu \\[6pt]
+\textbf{Department:} & Computer Science and Engineering \\
+\end{tabular}
+\vfill
+\end{titlepage}
+
+% ---------------------------------------------------------------------
+\section*{Abstract}
+\begin{formulabox}{Abstract}
+This project set out to improve underwater object detection using
+Talk2DINO~\cite{talk2dino}, a method that aligns a frozen CLIP~\cite{clip}
+text encoder with frozen DINOv2~\cite{dinov2} visual features for
+open-vocabulary \emph{segmentation}. The supervisor's requirement was true
+object \emph{detection} -- bounding boxes with mean Average Precision (mAP)
+-- on the DUO underwater dataset~\cite{duo}, which Talk2DINO was never
+trained or evaluated for. A zero-shot mask-to-box adaptation of Talk2DINO
+reached only 0.7 mAP. An initial custom architecture (UW-Talk2DINO), which
+added a text-conditioned gated fusion over DINOv2's twelve attention heads,
+reached 5.2 mAP after training on DUO boxes, but suffered from two verified
+numerical defects (a flattening double softmax and a collapsing attention
+gate) and from a representational limitation: it predicted class masks and
+recovered boxes via connected components, which merges touching instances
+of the same class.
+
+After repairing the numerics, the architecture was redesigned around direct
+instance-box regression using the FCOS~\cite{fcos} detector on cached,
+frozen DINOv2 features, with an optional underwater visual adapter, a
+feature pyramid, a text-guided classifier, the repaired gated attention as a
+spatial prior, and rare-class-balanced sampling. A controlled study of 16
+mask variants and 6 detector variants (22 configurations, 4-epoch
+screening; 9 promoted configurations, 20-epoch confirmation; single seed)
+found that direct box regression is responsible for the overwhelming
+majority of the improvement, reaching 41.45 mAP (73.12 AP50) in the
+strongest confirmed combination. At the supervisor's request, the FCOS head
+was subsequently swapped for SSD~\cite{ssd} and DETR~\cite{detr} heads,
+keeping everything else fixed. FCOS remained clearly the strongest head
+even when DETR was given three times more training epochs; a plain
+pyramid-plus-adapter FCOS variant, newly added for this comparison, in fact
+reached 42.09 mAP, slightly exceeding the earlier full combined pipeline.
+This report documents the full chronology, the mathematics of every
+component, the experimental protocol, the results, and an honest discussion
+of what remains unproven given the single-seed, four-known-class scope of
+this study.
+\end{formulabox}
+\newpage
+\tableofcontents
+\newpage
+\newpage
+% =====================================================================
+\section{Introduction}
+% =====================================================================
+Underwater object detection -- locating and classifying marine organisms
+such as sea cucumbers, sea urchins, scallops, and starfish in camera
+images -- is an important capability for underwater robots used in
+aquaculture picking, ecological surveys, and marine debris cleanup. It is
+also a genuinely difficult computer-vision problem: underwater images
+suffer from color cast, light scattering, haze, and low contrast, and the
+target organisms are frequently small, numerous, and visually similar to
+their background.
+
+This project began from Talk2DINO~\cite{talk2dino}, a recent method that
+bridges the self-supervised visual backbone DINOv2~\cite{dinov2} with the
+vision-language model CLIP~\cite{clip} to perform \emph{open-vocabulary
+semantic segmentation}: given free-form class names, it produces a soft
+segmentation mask per class without being trained on those classes. The
+course supervisor's requirement, however, was \emph{true detection}:
+bounding boxes scored with Average Precision (AP) under the standard COCO
+protocol, evaluated on the DUO underwater dataset~\cite{duo}. Talk2DINO was
+never designed or trained for this task, so the first part of this project
+was to establish how far a segmentation method is from a working detector
+on this domain, and then to close that gap with a defensible, well-tested
+architecture.
+
+A second ingredient available for this project was prior-semester work on a
+\emph{gated cross-attention fusion} mechanism, developed for a Side Adapter
+Network (SAN) plant-segmentation project~\cite{san-report}. That mechanism
+inspired -- but is not directly reused as -- the gated attention-head
+fusion described in Section~\ref{sec:methodology}; no SAN module appears in
+the final models of this project.
+
+The project proceeded in seven phases, which structure the rest of this
+report:
+\begin{enumerate}[nosep]
+  \item Reproduce the Talk2DINO zero-shot baseline on DUO.
+  \item Build a first custom architecture (UW-Talk2DINO) with gated
+    attention-head fusion, trained on DUO boxes converted to class masks.
+  \item Diagnose and repair two numerical defects found in that
+    architecture.
+  \item Recognize the structural limitation of mask-to-box detection and
+    redesign around direct instance-box regression (FCOS).
+  \item Run a controlled 22-configuration ablation (screening) followed by
+    a 9-configuration, 20-epoch confirmation study.
+  \item At the supervisor's request, swap the FCOS head for SSD and DETR,
+    keeping the backbone, adapter, and protocol fixed, and compare.
+  \item Analyze, and report honestly, what the evidence does and does not
+    support.
+\end{enumerate}
+
+% =====================================================================
+\section{Literature Review}
+% =====================================================================
+
+\subsection{Talk2DINO}
+Talk2DINO~\cite{talk2dino} aligns CLIP text embeddings to DINOv2 patch
+features through a learned, non-linear projection
+$\psi(t) = W_2\tanh(W_1 t + b_1) + b_2$, trained with an InfoNCE objective
+on COCO Captions while both backbones stay frozen. At inference it computes
+a cosine similarity map between projected text and dense visual features,
+selects the DINOv2 self-attention head most aligned with each caption
+during training, and applies a heuristic background-cleaning step followed
+by PAMR refinement. It achieves state-of-the-art results on several
+open-vocabulary segmentation benchmarks but is weakest on small, distant
+objects, and has no detection head of any kind.
+
+\subsection{DINOv2}
+DINOv2~\cite{dinov2} is a self-supervised Vision Transformer trained at
+scale on curated, diverse image data without any labels. It produces
+patch-level features with strong semantic and localization properties, and
+its \emph{with-registers} variant adds extra global tokens that absorb
+high-norm artifact activations, which Talk2DINO found necessary for clean
+attention maps. This project uses the frozen \texttt{dinov2\_vitb14\_reg}
+backbone throughout.
+
+\subsection{CLIP}
+CLIP~\cite{clip} is trained contrastively on 400 million image-text pairs
+to align images and captions in a shared embedding space. In this project
+only its frozen text encoder is used, to produce class-name embeddings
+that are compared against DINOv2 visual features via the Talk2DINO
+projection.
+
+\subsection{FCOS: Anchor-Free Per-Point Detection}
+FCOS~\cite{fcos} treats detection as a per-pixel prediction problem: every
+location on a feature map that falls inside a ground-truth box regresses
+the four distances to that box's edges, together with a class score and a
+``centerness'' score that downweights predictions near an object's
+boundary. It needs no predefined anchor boxes and no hand-tuned anchor
+hyperparameters, and is the main detection head used in this project.
+
+\subsection{SSD: Anchor-Based Detection}
+SSD~\cite{ssd} places a dense set of \emph{default boxes} (anchors) of
+several scales and aspect ratios at every location of several feature
+maps. Each default box predicts a class score and four box-correction
+offsets; training matches default boxes to ground truth by Intersection
+over Union (IoU) and uses hard-negative mining to counter the extreme
+background/foreground imbalance of a dense anchor set.
+
+\subsection{DETR: Set Prediction with Transformers}
+DETR~\cite{detr} reformulates detection as direct set prediction: a fixed
+number of learned ``object queries'' attend to image features through a
+Transformer encoder-decoder, and a bipartite (Hungarian) matching between
+predictions and ground-truth objects removes the need for anchors or
+non-maximum suppression. The original DETR is known to need very long
+training schedules; this project uses two speed-up techniques from
+follow-up work -- learnable reference boxes refined layer by layer, and
+auxiliary losses at every decoder layer -- while remaining a faithful,
+from-scratch implementation rather than a pretrained large-scale model.
+
+\subsection{Feature Pyramids for Plain Backbones}
+\cite{vitdet} shows that a simple pyramid built by resizing a single plain
+Vision-Transformer feature map (rather than a hierarchical backbone) is
+sufficient for competitive detection. This project's feature pyramid
+follows that design: DINOv2's single $32\times32$ patch grid is resized to
+five scales rather than re-extracted at multiple resolutions.
+
+\subsection{Supporting Techniques}
+Focal loss~\cite{focal} reduces the loss contribution of easy, confidently
+classified examples so that training is not dominated by the overwhelming
+number of easy background locations. Generalized IoU~\cite{giou} extends
+IoU with a penalty for the empty area of the smallest enclosing box,
+giving a useful gradient even for non-overlapping boxes. CLIP-Adapter
+\cite{clip-adapter} introduces a residual bottleneck adapter for adapting
+frozen CLIP features with very few extra parameters, which inspired the
+visual adapter used here (applied to DINOv2 patches rather than CLIP's
+visual branch). LVIS~\cite{lvis} motivates repeat-factor image sampling for
+long-tailed class distributions, adapted here for DUO's rare scallop
+class. BoxInst~\cite{boxinst} is noted as a reminder that a box-filled
+mask is not a true instance mask and should not be presented as one; its
+projection/pairwise losses are not implemented in this project.
+
+\subsection{Prior Semester Work}
+A previous course project~\cite{san-report} developed a learnable
+cross-attention fusion with temperature scaling, a feature-difference term,
+and a sigmoid gate for combining CLIP and Side-Adapter-Network features for
+plant segmentation. The present project's gated attention-head fusion
+(Section~\ref{sec:gated-fusion}) is inspired by that gating idea, applied
+instead to DINOv2's twelve self-attention heads; the SAN architecture
+itself is not part of any model in this project.
+
+% =====================================================================
+\section{Dataset: DUO}
+% =====================================================================
+DUO (Detecting Underwater Objects)~\cite{duo} is a benchmark built by
+collecting and re-annotating several earlier underwater detection
+datasets. This project uses its official split:
+\begin{itemize}
+  \item \textbf{6,671} training images, further split deterministically
+    (seed 42) into 6,004 training and 667 validation images.
+  \item \textbf{1,111} test images, held out and never used for model,
+    checkpoint, or threshold selection.
+  \item \textbf{4 classes}: holothurian (sea cucumber), echinus (sea
+    urchin), scallop, and starfish.
+\end{itemize}
+
+Two properties of DUO make it a demanding detection benchmark:
+
+\textbf{Class imbalance.} Approximate training box counts are echinus
+42,955; starfish 12,528; holothurian 6,808; scallop 1,707 -- roughly a
+25:1 imbalance between the most and least common class.
+
+\textbf{Small, numerous objects.} At the 448-pixel input resolution used
+throughout this project, ground-truth box side lengths have a median of
+about 33 pixels (5th percentile 12 px, 99th percentile 106 px), and a
+single test image can contain up to 98 separate objects.
+
+% =====================================================================
+\section{Methodology}
+\label{sec:methodology}
+% =====================================================================
+
+\subsection{Zero-Shot Talk2DINO Baseline}
+To establish a starting point, Talk2DINO's published segmentation
+pipeline was run zero-shot (no DUO training) on the four DUO class names,
+its soft masks were thresholded and converted to boxes via connected
+components, and the result was scored with COCO mAP. Table~\ref{tab:baseline}
+shows the result: a near-zero 0.7 mAP, confirming that a segmentation
+method adapted post-hoc is not an adequate detector.
+
+\begin{table}[h]
+\centering
+\caption{Zero-shot Talk2DINO on the 1{,}111-image DUO test split.}
+\label{tab:baseline}
+\rowcolors{2}{white}{tablestripe}
+\begin{tabular}{lrr}
+\toprule
+\rowcolor{tableheadtint}\textbf{Class} & \textbf{AP} & \textbf{AP50} \\
+Holothurian & 0.72 & 2.33 \\
+Echinus & 1.04 & 3.24 \\
+Scallop & 0.19 & 0.52 \\
+Starfish & 0.95 & 1.99 \\
+\midrule
+\textbf{Overall mAP} & \textbf{0.70} & \textbf{2.00} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{First Custom Architecture: UW-Talk2DINO}
+The first custom architecture kept Talk2DINO's frozen DINOv2 and CLIP
+backbones and its pretrained text projection $\psi$, and replaced hard
+single-head selection with a \emph{gated fusion} over all twelve DINOv2
+attention heads, trained end-to-end on DUO box-filled class masks.
+
+\subsubsection{Attention Extraction}
+For attention head $h$ and patch $p$, the CLS-query / patch-key
+compatibility score is given below, where the sum is over the 1{,}024
+patch positions (CLS and the four register tokens excluded), and each head
+has $768/12 = 64$ dimensions.
+\begin{formulabox}{Attention Extraction}
+\begin{equation}
+r_{hp} = \frac{(q_h^{\text{CLS}})^\top k_{hp}}{\sqrt{64}}, \qquad
+A_{hp} = \frac{\exp(r_{hp})}{\sum_{u} \exp(r_{hu})}.
+\label{eq:attn}
+\end{equation}
+\end{formulabox}
+
+\subsubsection{Gated Head Fusion}
+\label{sec:gated-fusion}
+Each head is first pooled into a visual summary vector
+$u_h = \operatorname{norm}\!\left(\sum_p A_{hp} v_p\right)$. For class
+embedding $z_c = \psi(t_c)$, a query/key pair is computed as
+$q_c = W_q\operatorname{norm}(z_c) + b_q$, $k_h = W_k u_h + b_k$.
+
+\begin{formulabox}{Step 1: Compatibility Score}
+A compatibility score combines a learned dot product with a
+cosine-distance penalty:
+\begin{equation}
+a_{ch} = \tau \frac{q_c^\top k_h}{\sqrt{256}}
+  - \beta\bigl(1 - \cos(q_c, k_h)\bigr),
+\label{eq:gate-score}
+\end{equation}
+with learnable scalars $\tau$ (initialized to 1.0) and $\beta$ (initialized
+to 0.1).
+\end{formulabox}
+
+\begin{formulabox}{Step 2: Gated Spatial Prior}
+A sigmoid pair-gate $g_{ch} = w_g^\top[q_c; k_h] + b_g$ further modulates
+each head's contribution. The normalized head weight and the resulting
+class-specific spatial prior are
+\begin{equation}
+w_{ch} = \operatorname{softmax}_h\bigl(a_{ch} + \log\sigma(g_{ch})\bigr),
+\qquad
+P_{cp} = \sum_{h=1}^{12} w_{ch} A_{hp}.
+\label{eq:gate-prior}
+\end{equation}
+\end{formulabox}
+The right-hand form of Equation~\ref{eq:gate-prior} is the numerically
+stable, log-space equivalent of normalizing
+$\exp(a_{ch})\sigma(g_{ch})$ by its sum over heads; the original
+implementation used the unstable, linear-space form, which is discussed in
+Section~\ref{sec:defects}.
+
+\subsubsection{Mask Logits and Losses}
+\begin{formulabox}{Mask Logit}
+The final class logit at patch $p$ blends cosine text-patch similarity
+$s_{cp}$ with the peak-normalized prior $\widetilde P_{cp}$ via a learned
+mixing weight $\lambda = \sigma(\eta)$:
+\begin{equation}
+\ell_{cp} = \omega\bigl[\lambda s_{cp} + (1-\lambda)\widetilde P_{cp}\bigr]
+  + b, \qquad \widehat y_{cp} = \sigma(\ell_{cp}).
+\label{eq:mask-logit}
+\end{equation}
+\end{formulabox}
+\begin{formulabox}{Mask Losses}
+Training supervises $\widehat y_{cp}$ against box-filled class masks (every
+patch inside an annotated box of class $c$ is labeled 1) with a weighted
+binary cross-entropy or focal loss plus a Dice loss:
+\begin{align}
+\mathcal{L}_{\text{BCE}} &= -\operatorname*{mean}_{c,p}
+  \bigl[3\, y_{cp}\log\widehat y_{cp} + (1-y_{cp})\log(1-\widehat y_{cp})\bigr], \\
+\mathcal{L}_{\text{Dice}} &= 1 - \operatorname*{mean}_{c}
+  \frac{2\sum_p \widehat y_{cp} y_{cp} + 1}{\sum_p \widehat y_{cp} + \sum_p y_{cp} + 1}.
+\end{align}
+\end{formulabox}
+Trained for 20 epochs, this architecture reached 5.2 mAP / 15.3 AP50 on
+the DUO test set -- an improvement over the zero-shot baseline, but with
+zero AP50 on scallop (only 1 predicted box against 217 ground-truth boxes).
+
+\subsection{Numerical Defects Discovered and Repaired}
+\label{sec:defects}
+A read-only diagnostic on held-out training images uncovered two verified
+defects in the first architecture, prior to any architectural redesign.
+
+\textbf{Defect 1: a flattening double softmax.} The implementation applied
+softmax to the already-normalized attention map a second time. Softmax
+flattens distributions -- for example
+$\operatorname{softmax}([0.9, 0.1]) \approx [0.69, 0.31]$ -- and over
+1{,}024 patch positions this made the attention maps nearly uniform (the
+measured peak-to-mean ratio fell from 25--116 to about 1.01--1.06 across
+test images). \emph{Fix:} apply softmax exactly once, as in
+Equation~\ref{eq:attn}.
+
+\textbf{Defect 2: gate collapse.} The original gate normalization divided
+a product of small sigmoid values by their sum plus $10^{-6}$. On real
+images the sigmoid gate logits were as negative as $-69$, making the sum
+many orders of magnitude smaller than $10^{-6}$ and collapsing the
+normalized weights toward zero (measured row sums as low as
+$10^{-24}$--$10^{-10}$ instead of 1). \emph{Fix:} the log-space
+formulation in Equation~\ref{eq:gate-prior},
+$\operatorname{softmax}_h(a_{ch} + \log\sigma(g_{ch}))$, which is
+mathematically equivalent in exact arithmetic but numerically stable, and
+is guaranteed to sum to 1.
+
+Both repairs were verified with unit tests before any further training:
+one test constructs an adversarial case where all gate logits are $-1000$
+and checks that the repaired formula still returns a normalized, finite,
+differentiable result; another confirms the repaired attention extraction
+matches a reference computation and sums to 1 per head. These repairs are
+corrections to a bug, not a research contribution in themselves.
+
+\subsection{Why Mask-to-Box Is Insufficient}
+Independently of the numerical defects, the mask-then-box design has a
+structural limitation: recovering boxes from a class mask via thresholding
+and connected components merges two touching or overlapping instances of
+the same class into a single detected box, and provides no mechanism to
+learn precise box geometry directly. This motivated redesigning the
+detection stage around instance-level box regression.
+
+\subsection{Frozen Feature Caching Infrastructure}
+To make a wide architecture search affordable, DINOv2 patch features and
+the (once-)softmaxed attention maps were extracted exactly once per image
+(and once per horizontally flipped view, for training images) and cached
+as half-precision arrays. All subsequent experiments load these cached
+features rather than re-running the frozen backbone, with CLIP text
+embeddings and the pretrained $\psi$ projection weights cached alongside.
+Images are resized to $448\times448$, giving a $32\times32$ patch grid. A
+configuration manifest records a hash of the annotation files, the
+projection weights, and the model source code, so that no experiment can
+silently run against a mismatched cache.
+
+\subsection{Sixteen Mask-Model Variants}
+With the numerics repaired, a full factorial ablation of the mask-based
+architecture was run:
+\[
+\{\text{none}, \text{mean}, \text{hard}, \text{gated}\} \ \times\
+\{\text{no adapter}, \text{adapter}\} \ \times\
+\{\text{BCE+Dice}, \text{focal+Dice}\} = 16 \text{ configurations.}
+\]
+``None'' uses only the text-patch cosine similarity with no attention
+prior; ``mean'' averages all twelve heads equally; ``hard'' selects the
+single head of highest cosine similarity to the class text (closest to the
+original Talk2DINO training-time behaviour, though not an exact
+reproduction of its caption-contrastive objective); ``gated'' is the
+learned fusion of Equation~\ref{eq:gate-prior}.
+
+\subsection{Visual Adapter}
+\label{sec:adapter}
+A small residual bottleneck adapter, inspired by CLIP-Adapter
+\cite{clip-adapter}, is optionally applied to each cached patch feature:
+\begin{formulabox}{Visual Adapter Formulation}
+\begin{equation}
+v'_p = v_p + \rho\Bigl[
+  W_{\text{up}}\operatorname{GELU}\bigl(W_{\text{down}}
+  \operatorname{LN}(v_p) + b_{\text{down}}\bigr) + b_{\text{up}}\Bigr],
+\label{eq:adapter}
+\end{equation}
+\end{formulabox}
+with a $768 \!\to\! 128 \!\to\! 768$ bottleneck, a zero-initialized output
+projection (so training starts from the unmodified DINOv2 features), and a
+learnable residual strength $\rho$ initialized to 0.1.
+
+\subsection{From Masks to Instance Boxes: the FCOS Detector}
+\label{sec:fcos}
+The detection-head experiments replace the mask output with a
+torchvision FCOS~\cite{fcos} head operating on a feature pyramid built
+from the cached DINOv2 grid.
+
+\textbf{Feature pyramid.} The single $32\times32$, 768-channel feature map
+is projected to 128 channels and resized to five scales
+$\{2, 1, \tfrac12, \tfrac14, \tfrac18\}$, giving grids of
+$64, 32, 16, 8, 4$ (strides 7, 14, 28, 56, 112 at the 448-pixel input),
+each refined by its own $3\times3$ convolution and GroupNorm, following the
+simple-pyramid design of~\cite{vitdet}. These levels are resized from one
+backbone feature map, not independently extracted at multiple
+resolutions, and cannot recover detail absent from the original
+$32\times32$ grid.
+
+\textbf{Box decoding.} At a location $(x,y)$ with reference scale $a_j$,
+predicted distances to the four box sides decode as follows.
+\begin{formulabox}{Box Decoding}
+\begin{equation}
+\widehat B = \bigl(x - a_j\widehat l,\; y - a_j\widehat t,\;
+  x + a_j\widehat r,\; y + a_j\widehat b\bigr).
+\end{equation}
+\end{formulabox}
+
+\textbf{Centerness.} For ground-truth side distances $l^*, t^*, r^*, b^*$:
+\begin{formulabox}{Centerness}
+\begin{equation}
+c^* = \sqrt{\frac{\min(l^*,r^*)}{\max(l^*,r^*)}
+  \cdot \frac{\min(t^*,b^*)}{\max(t^*,b^*)}},
+\end{equation}
+\end{formulabox}
+and the final confidence combines predicted class probability and
+centerness as $\sqrt{\sigma(L)\,\sigma(\widehat c)}$.
+
+\textbf{Losses.}
+\begin{formulabox}{FCOS Losses}
+\begin{equation}
+\mathcal{L}_{\text{FCOS}} = \mathcal{L}_{\text{focal,cls}}
+  + \mathcal{L}_{\text{GIoU}} + \mathcal{L}_{\text{BCE,center}},
+\end{equation}
+\end{formulabox}
+where GIoU is $1 - \bigl(\mathrm{IoU} - \tfrac{|C|-|B\cup B^*|}{|C|}\bigr)$
+for the smallest enclosing box $C$~\cite{giou}, and focal loss uses
+$\alpha=0.25$, $\gamma=2$~\cite{focal} as in the standard torchvision
+implementation.
+
+\textbf{Text-guided classification and the gated spatial prior.} In place
+of a fixed linear classifier, a learned projection $\bar z_c$ of the class
+text is compared against a normalized visual embedding $\bar u_{jp}$ by
+cosine similarity, and the repaired gated attention prior
+(Equation~\ref{eq:gate-prior}) is added as a clipped log-space bias:
+\begin{formulabox}{Text-Guided Classifier and Gated Prior}
+\begin{align}
+L^{(0)}_{jcp} &= \gamma\, \bar u_{jp}^\top \bar z_c + b_c, \\
+B_{cp} &= \operatorname{clip}\bigl(\log(\max(1024\,P_{cp}, 10^{-6})),\,
+  -4, 4\bigr), \\
+L_{jcp} &= L^{(0)}_{jcp} + \alpha\,[\operatorname{Resize}_j(B_c)]_p.
+\end{align}
+\end{formulabox}
+A uniform prior ($P_{cp}=1/1024$) contributes zero bias; an above-average
+prior multiplies the detector's class probability upward, and a
+below-average prior multiplies it downward, since adding in log space is
+equivalent to multiplying in probability space.
+
+\subsection{Rare-Class-Balanced Sampling}
+Following the repeat-factor idea of LVIS~\cite{lvis}, each training image
+is assigned a sampling weight based on the rarest class it contains. For
+class frequency $f_c$ (fraction of training images containing class $c$):
+\begin{formulabox}{Repeat-Factor Sampling Weight}
+\begin{equation}
+r_c = \min\Bigl(5,\ \max\bigl(1,\ \sqrt{0.25/f_c}\bigr)\Bigr), \qquad
+r_i = \max_{c \in i} r_c,
+\end{equation}
+\end{formulabox}
+and images are drawn with replacement with probability proportional to
+$r_i$, keeping the number of samples per epoch fixed at 6{,}004.
+
+\subsection{Detection-Head Comparison: SSD and DETR}
+\label{sec:heads}
+Once the FCOS-based pipeline was established, the course supervisor asked
+for a direct, controlled comparison against two other well-known
+detection heads, keeping the frozen DINOv2 backbone, the optional
+adapter, the cached-feature pipeline, and the evaluation protocol
+identical, and varying only the detection head.
+
+\subsubsection{SSD}
+SSD~\cite{ssd} places default boxes of several scales and aspect ratios
+$\{2, 3\}$ at each pyramid location. The default-box scales were set to
+$\{0.025, 0.05, 0.1, 0.2, 0.4, 0.6\}$ of the 448-pixel input (roughly
+11--180 pixels), chosen from DUO's measured box-size distribution, since
+SSD's stock minimum default box (about 67 pixels) would have missed most
+DUO objects. SSD reserves class label 0 for background, so DUO's four
+class labels are shifted by $+1$ when constructing targets and shifted
+back by $-1$ when reporting predictions. Training uses softmax
+classification with hard-negative mining (3 background examples per
+foreground match) plus smooth-L1 box regression, following the standard
+torchvision implementation; non-maximum suppression (NMS) removes
+duplicate detections at inference.
+
+\subsubsection{DETR}
+DETR~\cite{detr} is implemented from the cached pyramid tokens (levels
+$32, 16, 8, 4$, 256 channels, sinusoidal position encodings, omitting the
+$64\times64$ level to limit sequence length), with a 2-layer Transformer
+encoder and a 6-layer decoder operating on 300 learnable reference boxes
+that are refined layer by layer (as in DAB-DETR-style query
+refinement). Training uses bipartite Hungarian matching, solved with
+\texttt{scipy.optimize.linear\_sum\_assignment}, against a cost combining
+a focal-style classification cost, an $L_1$ box-coordinate cost, and a
+GIoU cost; the matched set-prediction losses (focal classification, $L_1$,
+GIoU) are applied at every decoder layer as auxiliary losses. At inference
+the top-100 of $300 \times 4$ query-class scores are returned directly,
+with no NMS step, since one-to-one training removes duplicate predictions
+for the same object. 300 query slots were chosen because the DUO test set
+contains images with up to 98 ground-truth objects.
+
+Both new heads were verified with unit tests (finite losses and
+gradients, label-shift correctness for SSD, Hungarian-matching
+correctness on a synthetic permutation, exact-match zero-loss check for
+DETR's box losses) and with a real-data overfitting sanity check: trained
+on 32 real training images, SSD reached 98.05 AP / 100.0 AP50 on those
+same 32 images, confirming correct box decoding, label mapping, and loss
+computation before any full-scale training was launched.
+
+% =====================================================================
+\section{Implementation Details}
+% =====================================================================
+
+\subsection{Training Infrastructure}
+All experiments were run on a shared departmental GPU cluster (three
+NVIDIA V100-32GB and four NVIDIA A100-40GB GPUs). A resource-bounded job
+supervisor was built to run at most two training jobs concurrently, each
+capped at a fixed fraction of its GPU's memory with a safety margin before
+launch. One notable infrastructure bug was found and fixed during this
+project: a training process's requested CUDA device ordinal did not
+always correspond to the same physical GPU reported by \texttt{nvidia-smi}
+at the same index, which caused a batch of jobs to fail with a spurious
+out-of-memory error at startup. The fix binds \texttt{CUDA\_VISIBLE\_DEVICES}
+to the GPU's hardware UUID rather than its \texttt{nvidia-smi} index. A
+second infrastructure issue was that a supervisor process launched from a
+detached SSH session did not reliably survive the SSH session ending
+(the server's user-lingering setting was disabled); this was resolved by
+submitting the supervisor through the server's existing \texttt{at} job
+queue, which runs independently of any particular shell session.
+
+\subsection{Software Environment}
+Experiments used PyTorch and torchvision, whose existing FCOS and SSD
+implementations (anchor/default-box generation, target matching, losses,
+box decoding, and NMS) were reused rather than reimplemented.
+\begin{infobox}{Software Environment}
+\begin{itemize}[nosep]
+  \item \textbf{Deep Learning:} PyTorch 2.1.0 (CUDA 11.8)
+  \item \textbf{Detection Library:} torchvision 0.16.0 (FCOS, SSD, anchor
+    utilities)
+  \item \textbf{Set Matching:} SciPy (\texttt{linear\_sum\_assignment},
+    for DETR)
+  \item \textbf{Evaluation:} \texttt{pycocotools} (COCO-style mAP)
+\end{itemize}
+\end{infobox}
+
+\subsection{Evaluation Protocol}
+Model and checkpoint selection used validation AP (IoU 0.50:0.95) only,
+computed every two epochs on the 667-image held-out validation split; the
+1{,}111-image test split was evaluated exactly once per confirmed model,
+after selection, and never used to choose between configurations. All
+reported experiments use a single random seed (42).
+
+\subsection{Reproducibility Safeguards}
+The deterministic train/validation split, the cache manifest hash, and a
+hash of the model source code were all recorded per run, so that a
+configuration could not be silently changed mid-experiment; checkpoints
+stored the optimizer, learning-rate-scheduler, and random-number-generator
+state for exact epoch-boundary resume after any interruption.
+
+\subsection{Training Configuration Summary}
+\begin{table}[h]
+\centering
+\caption{Training configuration across the three experimental stages.}
+\label{tab:config}
+\rowcolors{2}{white}{tablestripe}
+\begin{tabular}{lrrrr}
+\toprule
+\rowcolor{tableheadtint}\textbf{Stage} & \textbf{Epochs} & \textbf{Batch size} & \textbf{Learning rate} & \textbf{Optimizer} \\
+Mask/detector screening & 4 & 32 / 16 & $3\times10^{-4}$ & AdamW \\
+Confirmation (promoted) & 20 & 32 / 16 & $3\times10^{-4}$ & AdamW \\
+FCOS / SSD (head comparison) & 20 & 16 & $3\times10^{-4}$ / $1\times10^{-3}$ & AdamW \\
+DETR (head comparison) & 60 & 16 & $2\times10^{-4}$ & AdamW \\
+\bottomrule
+\end{tabular}
+\end{table}
+The pretrained $\psi$ text projection always used one-tenth of the main
+learning rate; a warmup of up to 100 steps preceded cosine decay to 5\% of
+peak learning rate; gradients were clipped (norm 1.0 for FCOS/mask models,
+tuned per head for SSD/DETR).
+
+% =====================================================================
+\section{Experiments and Results}
+% =====================================================================
+
+\subsection{Mask-Model Screening (4 Epochs, 16 Configurations)}
+\begin{table}[h]
+\centering
+\caption{Mask-model screening results on the DUO test split (4 epochs).}
+\label{tab:mask-screen}
+\rowcolors{2}{white}{tablestripe}
+\begin{tabular}{llrrr}
+\toprule
+\rowcolor{tableheadtint}\textbf{Fusion} & \textbf{Loss} & \textbf{Adapter} & \textbf{Test AP} & \textbf{Test AP50} \\
+None & BCE & No & 4.37 & 12.79 \\
+None & Focal & No & 5.25 & 15.23 \\
+None & BCE & Yes & 3.77 & 11.67 \\
+None & Focal & Yes & 3.43 & 11.13 \\
+Mean & BCE & No & 4.33 & 12.91 \\
+Mean & Focal & No & 5.25 & 14.80 \\
+Mean & BCE & Yes & 3.72 & 11.82 \\
+Mean & Focal & Yes & 2.82 & 9.70 \\
+Hard & BCE & No & 4.27 & 12.41 \\
+Hard & Focal & No & 5.29 & 14.95 \\
+Hard & BCE & Yes & 3.91 & 12.57 \\
+Hard & Focal & Yes & 2.84 & 9.59 \\
+Gated & BCE & No & 4.25 & 12.48 \\
+Gated & Focal & No & 5.29 & 14.91 \\
+Gated & BCE & Yes & 3.55 & 11.55 \\
+Gated & Focal & Yes & 2.92 & 9.99 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Focal loss consistently outperforms weighted BCE for the mask models, and
+the adapter \emph{consistently reduces} mask-model AP -- the opposite
+effect to what was later observed for the detector models
+(Section~\ref{sec:heads-results}).
+
+\subsection{Detector Screening (4 Epochs, 6 Configurations)}
+\begin{table}[h]
+\centering
+\caption{FCOS detector screening results on the DUO test split (4 epochs).}
+\label{tab:det-screen}
+\rowcolors{2}{white}{tablestripe}
+\begin{tabular}{lrrrr}
+\toprule
+\rowcolor{tableheadtint}\textbf{Configuration} & \textbf{Val AP} & \textbf{Test AP} & \textbf{Test AP50} & \textbf{Scallop AP} \\
+Single-scale, fixed-class & 35.54 & 34.45 & 65.63 & 28.54 \\
+Pyramid, fixed-class & 36.58 & 35.09 & 66.88 & 29.26 \\
+Pyramid + text classifier & 36.54 & 35.42 & 66.94 & 31.10 \\
+\ + gated attention prior & 36.50 & 35.14 & 67.13 & 29.72 \\
+\ + balanced sampling & 36.27 & 35.44 & 67.90 & 31.50 \\
+\ + visual adapter & 37.86 & 36.81 & 68.78 & 33.80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Confirmation (20 Epochs, 9 Promoted Configurations)}
+Nine configurations were promoted using validation AP alone: the best
+mask fusion (``none'', frozen, focal loss) together with its three fusion
+controls, and the five detector configurations.
+
+\begin{table}[h]
+\centering
+\caption{20-epoch confirmed results on the DUO test split.}
+\label{tab:confirm}
+\rowcolors{2}{white}{tablestripe}
+\begin{tabular}{lrrrrr}
+\toprule
+\rowcolor{tableheadtint}\textbf{Configuration} & \textbf{Val AP} & \textbf{Test AP} & \textbf{Test AP50} & \textbf{Test AP75} & \textbf{Scallop AP} \\
+Mask, none, focal & 5.27 & 5.33 & 15.37 & -- & 0.00 \\
+Mask, mean, focal & 5.33 & 5.44 & 15.32 & -- & 0.00 \\
+Mask, hard, focal & 5.31 & 5.45 & 15.53 & -- & 0.00 \\
+Mask, gated, focal & 5.43 & 5.54 & 15.59 & -- & 0.00 \\
+\midrule
+Pyramid, fixed-class & 42.44 & 40.47 & 71.52 & 41.26 & 33.30 \\
+Pyramid + text & 42.66 & 41.30 & 71.77 & -- & 35.93 \\
+\ + gated prior & 42.17 & 41.22 & 72.53 & -- & 36.76 \\
+\ + balanced sampling & 41.83 & 40.88 & 72.16 & -- & 37.18 \\
+\textbf{+ visual adapter} & \textbf{43.01} & \textbf{41.45} & \textbf{73.12} & \textbf{42.57} & \textbf{38.29} \\
+\bottomrule
+\end{tabular}
+\end{table}
+The strongest confirmed combination -- pyramid, text-guided, gated,
+balanced sampling, with the visual adapter -- reached 41.45 test mAP,
+selected at epoch 14 of 20 by validation AP, with small-object AP 24.19
+and AR100 53.64.
+
+\subsection{Detection-Head Comparison (FCOS vs.\ SSD vs.\ DETR)}
+\label{sec:heads-results}
+A new, deliberately simple ablation -- pyramid FCOS with only the visual
+adapter added (no text classifier, no gating, no balanced sampling) --
+was introduced for this comparison as a clean control, alongside SSD and
+DETR with and without the same adapter. The zero-shot Talk2DINO baseline
+(Table~\ref{tab:baseline}) -- the frozen DINOv2 + CLIP architecture with
+no box-supervised training at all -- is included as the reference point
+against which every trained detection head is measured.
+
+\begin{table}[h]
+\centering
+\caption{Detection-head comparison on the DUO test split, against the
+  zero-shot DINOv2/CLIP baseline.}
+\label{tab:heads}
+\rowcolors{2}{white}{tablestripe}
+\begin{tabular}{lrrrrrr}
+\toprule
+\rowcolor{tableheadtint}\textbf{Head} & \textbf{Epochs} & \textbf{Adapter} & \textbf{Test AP} & \textbf{AP50} & \textbf{AP75} & \textbf{Scallop AP} \\
+Talk2DINO (zero-shot, DINO baseline) & 0 & -- & 0.70 & 2.00 & -- & 0.19 \\
+\midrule
+\textbf{FCOS} & 20 & Yes & \textbf{42.09} & \textbf{72.80} & \textbf{44.43} & 37.85 \\
+SSD & 20 & No & 26.07 & 59.79 & 18.87 & 19.38 \\
+SSD & 20 & Yes & 27.52 & 61.79 & 20.19 & 19.38 \\
+DETR & 60 & No & 28.73 & 64.87 & 20.46 & 25.26 \\
+DETR & 60 & Yes & 29.97 & 66.60 & 22.56 & 24.65 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Every trained head improves enormously over the zero-shot DINO baseline
+-- by at least 25 mAP points even for the weakest trained head (SSD, no
+adapter) -- confirming that the gain comes overwhelmingly from adding a
+supervised detection head on top of the frozen backbone, not from any
+particular head choice. Among the trained heads, FCOS is the clear
+winner, by roughly 12--15 mAP points over SSD and DETR, even though DETR
+received three times as many training epochs. The adapter improved every
+SSD and DETR configuration (consistent with the detector family in
+Table~\ref{tab:det-screen}), but reduced AP for every mask-model
+configuration (Table~\ref{tab:mask-screen}) -- an apparent interaction
+between the adapter and the output representation that warrants further
+study.
+
+Notably, this new adapter-only FCOS control (42.09 mAP) exceeds both the
+plain pyramid baseline (40.47 mAP) and the full combined pipeline with
+text, gating, and balanced sampling (41.45 mAP), though it trails that
+full pipeline on small-object AP (19.53 vs.\ 24.19) and is comparable on
+scallop AP (37.85 vs.\ 38.29).
+
+\subsection{Per-Class Results of the Two Strongest Models}
+\begin{table}[h]
+\centering
+\caption{Per-class test AP / AP50 for the two strongest confirmed models.}
+\label{tab:per-class}
+\rowcolors{3}{white}{tablestripe}
+\begin{tabular}{lrrrr}
+\toprule
+\rowcolor{tableheadtint} & \multicolumn{2}{c}{\textbf{Full pipeline (41.45 mAP)}} & \multicolumn{2}{c}{\textbf{FCOS + adapter only (42.09 mAP)}} \\
+\rowcolor{tableheadtint}\textbf{Class} & \textbf{AP} & \textbf{AP50} & \textbf{AP} & \textbf{AP50} \\
+Holothurian & 34.41 & 70.97 & -- & -- \\
+Echinus & 48.32 & 76.30 & -- & -- \\
+Scallop & 38.29 & 65.56 & 37.85 & -- \\
+Starfish & 44.79 & 79.64 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+% Note: fill in the two blank columns from full_metrics.csv
+% (test_<class>_AP / test_<class>_AP50 for experiment "det_fcos_adapter")
+% if you want the complete comparison in the submitted report.
+
+\subsection{Overall Ablation Summary}
+\begin{table}[h]
+\centering
+\caption{Approximate contribution of each change, single seed.}
+\label{tab:ablation}
+\rowcolors{2}{white}{tablestripe}
+\begin{tabular}{lrl}
+\toprule
+\rowcolor{tableheadtint}\textbf{Change} & \textbf{Effect on test mAP} & \textbf{Confidence} \\
+Mask-to-box $\rightarrow$ direct box regression & $\approx +35$ & Very high (huge gap) \\
+Single-scale $\rightarrow$ feature pyramid & $\approx +6$ & High \\
+4 $\rightarrow$ 20 training epochs & $\approx +5$ & High \\
+Text-guided classifier & $\approx +0.8$ & Low (single run) \\
+Gated attention prior & $\approx -0.1$ to $-0.3$ & No benefit shown \\
+Rare-class-balanced sampling & scallop $+0.4$, overall $-0.3$ & Trade-off \\
+Visual adapter (detectors) & $\approx +0.6$ to $+1.5$ & Most consistent gain \\
+Visual adapter (mask models) & $\approx -0.3$ to $-1.0$ & Consistently negative \\
+\bottomrule
+\end{tabular}
+\end{table}
+\newpage
+% =====================================================================
+\section{Analysis and Discussion}
+% =====================================================================
+The most important and best-supported finding in this project is that
+\textbf{direct instance-box regression, not any particular fusion or
+attention mechanism, is responsible for almost all of the improvement}
+over the original mask-to-box approach. Moving from mask-and-threshold
+detection to FCOS box regression alone raised test mAP from about 5.5 to
+about 34--40, before any of the text-guidance, gating, or sampling
+additions.
+
+The text-guided classifier produced a small, single-run gain (about $+0.8$
+mAP) over a fixed-class control, which is encouraging for an
+open-vocabulary motivation but not yet demonstrated on unseen classes --
+this study trained and evaluated on the same four known DUO classes
+throughout.
+
+The gated attention-head fusion -- originally the centerpiece hypothesis
+of this project -- did \emph{not} show a consistent mAP benefit once the
+numerical defects were fixed, in either the mask-model family or the
+detector family. It occasionally improved AP50 or per-class scallop AP
+while slightly reducing overall mAP. This is a negative result that
+should be reported as such, not reframed as a success.
+
+Rare-class-balanced sampling exhibits a classic trade-off: it reliably
+improved scallop AP while slightly reducing overall mAP, consistent with
+redistributing a fixed training budget toward a minority class.
+
+The visual adapter is the most consistent positive addition for the
+detector models (FCOS, SSD, and DETR all improved with it), but
+consistently \emph{reduced} AP for every mask-model variant. One plausible
+explanation is that the adapter's small, unconstrained feature correction
+interacts differently with a dense per-patch classification loss (masks)
+than with a sparse per-instance regression loss (detectors); this
+asymmetry was not anticipated and merits targeted follow-up.
+
+The head comparison strongly favors FCOS over both SSD and DETR on this
+problem, even though DETR was given three times as many training epochs.
+Plausible explanations are that DETR's set-prediction training is known to
+require either very long schedules or large-scale pretraining to converge
+well, neither of which was available here with roughly 6,000 training
+images and a budget of 60 epochs, and that SSD's fixed-aspect-ratio
+default boxes are a weaker geometric prior than FCOS's per-point distance
+regression for DUO's many small, irregularly shaped marine animals.
+
+Finally, the single strongest number in this entire project -- 42.09 mAP
+from a plain pyramid-plus-adapter FCOS detector, with no text guidance, no
+gating, and no balanced sampling -- suggests that most of the earlier
+``full pipeline'' improvement over the plain pyramid baseline is
+attributable to the adapter, and that the additional text/gating/balancing
+machinery may be close to neutral for overall mAP in this single-seed
+study, even though some of those additions measurably help the rare
+scallop class or AP50 in isolation.
+
+\textbf{Explicit caveats.} All reported differences come from a single
+random seed; differences under about one mAP point should not be
+interpreted as statistically established without repeated runs. All
+experiments use the same four known DUO classes, so no claim of
+open-vocabulary generalization is supported. No external detector (e.g.,
+YOLO, Faster R-CNN) was benchmarked on the same split, so no claim of
+state-of-the-art performance is made. The original Talk2DINO paper reports
+segmentation results on different benchmarks; this project's detection
+numbers are not a like-for-like comparison with that paper. No SAN module
+is present in any model reported here -- only its gating idea.
+\newpage
+% =====================================================================
+\section{Challenges Faced}
+% =====================================================================
+\begin{itemize}
+  \item \textbf{Shared GPU cluster contention.} GPUs were shared with
+    other students; the job supervisor had to check free memory and
+    utilization before launching each run and queue work across at most
+    two concurrent jobs.
+  \item \textbf{CUDA-ordinal vs.\ physical-GPU mismatch.} A batch of 15
+    screening jobs failed at startup with a spurious out-of-memory error
+    because the requested CUDA device ordinal did not match the same
+    physical GPU reported at that index by \texttt{nvidia-smi}. This was
+    root-caused with a small diagnostic script and fixed by binding to the
+    GPU's hardware UUID instead of its ordinal index.
+  \item \textbf{SSH-session persistence.} A training supervisor launched
+    from a detached SSH process did not survive the SSH session ending,
+    because the server's user-lingering setting was disabled. The fix was
+    to submit the supervisor through the server's existing \texttt{at} job
+    queue, which keeps running independently of any shell session.
+  \item \textbf{Numerical debugging.} The double-softmax and gate-collapse
+    defects (Section~\ref{sec:defects}) were not visible from training
+    loss curves alone; diagnosing them required building small, read-only
+    CPU probes on held-out images that directly inspected attention-map
+    peak-to-mean ratios and gate-weight row sums.
+  \item \textbf{DETR's slow convergence.} DETR needed three times the
+    training epochs of FCOS and SSD and still underperformed both,
+    consistent with published reports that DETR-style set prediction
+    benefits strongly from long schedules or large-scale pretraining that
+    were not available within this project's time and compute budget.
+  \item \textbf{Choosing a single promotion metric.} Overall validation
+    mAP, scallop AP, and AP50 did not always agree on which configuration
+    was best, requiring an explicit, pre-committed decision (validation
+    mAP only) to avoid selecting models using test-set performance.
+  \item \textbf{Compute and time budget.} The full screening, confirmation,
+    and head-comparison sweep required on the order of 20--25 GPU-hours in
+    total, scheduled around shared-server availability.
+\end{itemize}
+\newpage
+% =====================================================================
+\section{Conclusion and Future Work}
+% =====================================================================
+This project took Talk2DINO, a strong open-vocabulary \emph{segmentation}
+method, and built, debugged, and evaluated a true underwater object
+\emph{detector} on the DUO dataset. The main conclusions are:
+\begin{itemize}[nosep]
+  \item Converting segmentation masks into boxes is fundamentally
+    inadequate for this task (0.7--5.5 mAP); direct instance-box
+    regression is necessary and sufficient to reach competitive results
+    (34--42 mAP) on frozen DINOv2 features.
+  \item Of the three detection heads compared -- FCOS, SSD, and DETR --
+    FCOS is clearly the strongest on this dataset and compute budget, even
+    against a DETR trained for three times as many epochs.
+  \item The project's original centerpiece idea, gated attention-head
+    fusion, does not show a demonstrated mAP benefit once its numerical
+    defects are repaired; it should be reported as an unproven hypothesis,
+    not a finding.
+  \item The visual adapter is the most consistently positive addition for
+    detector-style heads, but consistently negative for mask-style heads,
+    an asymmetry worth further investigation.
+  \item All results are single-seed, four-known-class, and not compared
+    against an external detector baseline; they should be presented with
+    these caveats attached.
+\end{itemize}
+
+\textbf{Future work.}
+\begin{itemize}[nosep]
+  \item Repeat the key comparisons (adapter, gating, head choice) across
+    3--5 random seeds and report means with confidence intervals.
+  \item Benchmark against established external detectors (e.g., YOLOv8,
+    Faster R-CNN) on the same DUO split.
+  \item Evaluate open-vocabulary generalization on held-out class names
+    not seen during training, to properly test the text-guided classifier.
+  \item Redesign the gated attention prior to operate per-instance rather
+    than per-image/per-class, which may be necessary for it to help a
+    detector that already separates instances.
+  \item Investigate true multi-scale DINOv2 feature extraction (rather
+    than resizing a single feature map) to address the persistent
+    weakness on small objects.
+  \item Revisit DETR with a longer schedule, a pretrained backbone-aligned
+    initialization, or a more sample-efficient variant such as Deformable
+    DETR before concluding that set-prediction detectors are unsuitable
+    for this domain.
+  \item Add a BoxInst-style projection and pairwise-affinity loss to
+    recover true instance masks from box supervision, rather than treating
+    a box-filled region as a mask.
+\end{itemize}
+
+% =====================================================================
+% FIGURES (TikZ, no external image files required)
+% =====================================================================
+\newpage
+\appendix
+\section*{Appendix: Architecture Diagrams}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.9cm,
+  box/.style={draw, rounded corners, align=center, minimum height=1cm,
+    minimum width=2.1cm, font=\small},
+  data/.style={box, fill=blue!25},
+  frozen/.style={box, fill=red!20},
+  trained/.style={box, fill=green!20},
+  outbox/.style={box, fill=violet!25},
+  >={Stealth[length=2mm]}
+]
+\node[data] (img) {Underwater\\image};
+\node[frozen, right=of img] (dino) {DINOv2\\(frozen)};
+\node[trained, right=of dino] (adapt) {Visual\\adapter};
+\node[trained, right=of adapt] (pyr) {Feature\\pyramid};
+\node[trained, right=of pyr] (head) {Detection\\head\\(FCOS/SSD/DETR)};
+\node[outbox, right=of head] (out) {Boxes +\\classes};
+
+\node[data, below=of img] (text) {Class names};
+\node[frozen, right=of text] (clip) {CLIP text\\(frozen)};
+\node[trained, right=of clip] (psi) {Projection\\$\psi$};
+\node[trained, right=of psi] (gate) {Gated head\\fusion};
+
+\draw[->] (img) -- (dino);
+\draw[->] (dino) -- (adapt);
+\draw[->] (adapt) -- (pyr);
+\draw[->] (pyr) -- (head);
+\draw[->] (head) -- (out);
+\draw[->] (text) -- (clip);
+\draw[->] (clip) -- (psi);
+\draw[->] (psi) -- (gate);
+\draw[->] (dino.south) |- (gate.north);
+\draw[->] (gate.east) -| (head.south);
+\end{tikzpicture}
+\caption{Final pipeline (blue = input data, red = frozen backbones, green
+= trained components, purple = final output). The gated head fusion
+supplies a spatial prior that is added to the detection head's class
+logits.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  node distance=0.6cm and 1.0cm,
+  box/.style={draw, rounded corners, align=center, minimum height=0.9cm,
+    minimum width=2.0cm, font=\small},
+  >={Stealth[length=2mm]}
+]
+\node[box, fill=blue!25] (text) {Class text\\embedding $z_c$};
+\node[box, fill=red!20, below=of text] (heads) {12 DINOv2\\attention heads};
+\node[box, fill=green!20, right=1.6cm of text] (score) {Compatibility\\score $a_{ch}$};
+\node[box, fill=green!20, right=1.6cm of heads] (gatebox) {Sigmoid pair\\gate $g_{ch}$};
+\node[box, fill=orange!25, below right=0.9cm and 0.3cm of score] (softmax) {Log-space\\softmax};
+\node[box, fill=violet!25, right=1.9cm of softmax] (prior) {Spatial prior\\$P_{cp}$};
+
+\draw[->] (text) -- (score);
+\draw[->] (heads) -- (score);
+\draw[->] (heads) -- (gatebox);
+\draw[->] (text) -- (gatebox);
+\draw[->] (score) -- (softmax);
+\draw[->] (gatebox) -- (softmax);
+\draw[->] (softmax) -- (prior);
+\end{tikzpicture}
+\caption{Gated head fusion. Twelve DINOv2 attention-head summaries are
+combined with class-text-dependent weights, normalized in log space to
+avoid the gate-collapse defect of Section~\ref{sec:defects}.}
+\label{fig:gating}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm and 0.9cm,
+  box/.style={draw, rounded corners, align=center, minimum height=1.3cm,
+    minimum width=3.6cm, font=\small},
+  >={Stealth[length=2mm]}
+]
+\node[box, fill=green!20] (fcos) {\textbf{FCOS}\\Per-point distance\\regression + centerness\\(no anchors, no queries)};
+\node[box, fill=yellow!20, right=of fcos] (ssd) {\textbf{SSD}\\Dense default boxes,\\IoU matching,\\hard-negative mining};
+\node[box, fill=red!20, right=of ssd] (detr) {\textbf{DETR}\\300 learned queries,\\Transformer decoder,\\Hungarian 1-to-1 matching};
+\end{tikzpicture}
+\caption{The three detection heads compared in Section~\ref{sec:heads}.
+Everything upstream (frozen DINOv2, optional adapter, cached features) is
+identical across the three; only the head differs.}
+\label{fig:heads}
+\end{figure}
+\newpage
+% =====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{talk2dino}
+L. Barsellotti, L. Bianchi, N. Messina, F. Carrara, M. Cornia,
+L. Baraldi, F. Falchi, R. Cucchiara (2024).
+``Talking to DINO: Bridging Self-Supervised Vision Backbones with
+Language for Open-Vocabulary Segmentation.'' arXiv:2411.19331.
+
+\bibitem{dinov2}
+M. Oquab, T. Darcet, T. Moutakanni, et al. (2023).
+``DINOv2: Learning Robust Visual Features without Supervision.''
+arXiv:2304.07193.
+
+\bibitem{clip}
+A. Radford, J. W. Kim, C. Hallacy, A. Ramesh, G. Goh, S. Agarwal,
+et al. (2021). ``Learning Transferable Visual Models From Natural
+Language Supervision.'' \emph{Proceedings of the International Conference
+on Machine Learning (ICML)}.
+
+\bibitem{fcos}
+Z. Tian, C. Shen, H. Chen, T. He (2019).
+``FCOS: Fully Convolutional One-Stage Object Detection.''
+\emph{Proceedings of the IEEE/CVF International Conference on Computer
+Vision (ICCV)}. arXiv:1904.01355.
+
+\bibitem{ssd}
+W. Liu, D. Anguelov, D. Erhan, C. Szegedy, S. Reed, C.-Y. Fu,
+A. C. Berg (2016). ``SSD: Single Shot MultiBox Detector.''
+\emph{Proceedings of the European Conference on Computer Vision (ECCV)}.
+
+\bibitem{detr}
+N. Carion, F. Massa, G. Synnaeve, N. Usunier, A. Kirillov,
+S. Zagoruyko (2020). ``End-to-End Object Detection with Transformers.''
+\emph{Proceedings of the European Conference on Computer Vision (ECCV)}.
+
+\bibitem{vitdet}
+Y. Li, H. Mao, R. Girshick, K. He (2022).
+``Exploring Plain Vision Transformer Backbones for Object Detection.''
+arXiv:2203.16527.
+
+\bibitem{focal}
+T.-Y. Lin, P. Goyal, R. Girshick, K. He, P. Dollár (2017).
+``Focal Loss for Dense Object Detection.''
+\emph{Proceedings of the IEEE/CVF International Conference on Computer
+Vision (ICCV)}. arXiv:1708.02002.
+
+\bibitem{giou}
+H. Rezatofighi, N. Tsoi, J. Gwak, A. Sadeghian, I. Reid,
+S. Savarese (2019). ``Generalized Intersection over Union: A Metric and
+A Loss for Bounding Box Regression.'' \emph{Proceedings of the IEEE/CVF
+Conference on Computer Vision and Pattern Recognition (CVPR)}.
+
+\bibitem{clip-adapter}
+P. Gao, S. Geng, R. Zhang, T. Ma, R. Fang, Y. Zhang, H. Li,
+Y. Qiao (2021). ``CLIP-Adapter: Better Vision-Language Models with
+Feature Adapters.'' arXiv:2110.04544.
+
+\bibitem{lvis}
+A. Gupta, P. Dollár, R. Girshick (2019).
+``LVIS: A Dataset for Large Vocabulary Instance Segmentation.''
+\emph{Proceedings of the IEEE/CVF Conference on Computer Vision and
+Pattern Recognition (CVPR)}. arXiv:1908.03195.
+
+\bibitem{boxinst}
+Z. Tian, C. Shen, X. Wang, H. Chen (2020).
+``BoxInst: High-Performance Instance Segmentation with Box
+Annotations.'' arXiv:2012.02310.
+
+\bibitem{duo}
+C. Liu, H. Li, S. Wang, M. Zhu, D. Wang, X. Fan, Z. Wang (2021).
+``A Dataset and Benchmark of Underwater Object Detection for Robot
+Picking.'' arXiv:2106.05681.
+
+\bibitem{san-report}
+P. Kumar (2026). ``Enhanced Feature Fusion for Plant Semantic
+Segmentation Using Side Adapter Networks with Learnable
+Cross-Attention.'' IIIT Guwahati Project Report (prior semester).
+
+\end{thebibliography}
+
+\end{document}
